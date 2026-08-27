@@ -46,7 +46,9 @@ Windows 默认不会这么对待前台程序。SkyGuard 把这件事补上：一
 | `Ctrl + Shift + Backspace` | 紧急恢复 |
 | `Esc` | 也会立即恢复 |
 
-三个键都可以在界面上改。默认选 F7/F8 是因为它们在游戏里没有绑定，按下去不会误触。
+三个键都可以在界面上改，**也支持鼠标中键和两个侧键**（点快捷键按钮后直接按侧键即可；左右键不可绑定）。默认选 F7/F8 是因为它们在游戏里没有绑定，按下去不会误触。
+
+> 紧急恢复键建议留给键盘。只有键盘组合能额外注册一条独立于钩子的系统级热键；绑成鼠标键就少了这层冗余。
 
 **默认是「按住生效」**：松手立刻恢复。这不只是操作习惯，它让按键本身成为一道保险——手一离开，效果就结束。
 
@@ -54,9 +56,15 @@ Windows 默认不会这么对待前台程序。SkyGuard 把这件事补上：一
 
 **冻结**等价于 iOS 上把 App 切到后台。游戏内时间完全静止，适合冥龙锁定俯冲的那一两秒。硬上限 3.5 秒（原因见下）。
 
-**慢放**才是视频里 iOS 玩家那个效果。它把游戏帧率压低，引擎的单帧时长钳制会让游戏内时间落后于现实时间——你会看到冥龙以几分之一的速度掠过。滑块调的是速度百分比，默认 25%。
+**慢放**才是视频里 iOS 玩家那个效果。它把游戏帧率压低，引擎的单帧时长钳制会让游戏内时间落后于现实时间。滑块调的是「运行占比」，默认 5%。
 
-> 速度低于约 20% 时，单次挂起会超过一个音频缓冲区的长度，声音会开始出现爆音。这是取舍，不是 bug。
+**注意这是个阈值效果，不是「越调越慢」。** 高于临界点时，游戏虽然掉帧，但游戏内时间一点没慢，效果精确等于零——你付出了顿挫、爆音和输入延迟，什么也没换到。低于临界点之后才开始真的减速。实测（作者机器）：5% 能躲开撞击，8% 是临界，10% 就躲不开了。
+
+临界点随机器性能和场景繁忙程度变化：机器越快、场景越空，需要的数值越低，**别人的数值不能照搬**。如果当前档位没效果，往左调再试。
+
+> 在有效区间内声音会出现爆音，这是取舍，不是 bug：单次挂起已经超过一个音频缓冲区的长度。
+
+> **另一个必须知道的限制**：运行占比很低时，每个运行窗口只有零点几毫秒。在繁忙的机器上（而游戏本身就是那个负载），操作系统往往来不及把游戏线程调度上核，窗口就结束了——实测低于约 2 毫秒的运行窗口经常一点 CPU 都投递不出去。这意味着低速档的实际行为会**偏向连续冻结**，而不是平滑慢放。界面上会直接显示运行窗口的毫秒数并在偏短时提示。
 
 ---
 
@@ -72,7 +80,7 @@ Windows 默认不会这么对待前台程序。SkyGuard 把这件事补上：一
 
 **按快捷键没反应。** 通常还是权限问题（同上）。也确认一下界面上显示的是「已就绪」而不是「未检测到游戏」。
 
-**没检测到游戏。** SkyGuard 按进程名 `Sky.exe` 查找，不依赖安装路径（不同发行版装在哪都有可能，实测见过 `C:\FeverApps\sky\Sky.exe` 这种非 Steam 路径）。如果你的进程名不一样，可以改配置文件 `%AppData%\SkyGuard\config.json` 里的 `ProcessNames`。
+**没检测到游戏。** SkyGuard 按进程名 `Sky.exe` 查找，不依赖安装路径（不同发行版的安装位置差别很大，见过装在 Steam 库以外目录的情况）。如果你的进程名不一样，可以改配置文件 `%AppData%\SkyGuard\config.json` 里的 `ProcessNames`。
 
 **冻结久了掉线 / 串线。** 游戏有自己的心跳超时，冻太久服务端会认为你掉了。安全时长取决于官方未公开的参数，只能靠经验，别贪。
 
@@ -122,7 +130,7 @@ Windows 默认不会这么对待前台程序。SkyGuard 把这件事补上：一
 
 反直觉的是，听起来最「专业」的 Job Object 内核限速效果最差——它的调度粒度太粗，会产生几百毫秒的整块停顿。
 
-最终方案是**脉冲宽度调制**：以 16 毫秒为周期，交替挂起与恢复（例如运行 4 毫秒、挂起 12 毫秒）。每次挂起只有几十毫秒，远低于幽灵窗口的 5 秒阈值，所以慢放可以比冻结持续久得多；而最坏单帧时长被限制在「挂起时长 + 约 2 毫秒」，画面是平滑的慢动作而不是卡顿。帧率一压低，引擎的 delta 钳制自动接管，时间膨胀就复现了。
+最终方案是**脉冲宽度调制**：以 16 毫秒为周期，交替挂起与恢复（例如默认 5% 时，运行 0.8 毫秒、挂起 15.2 毫秒）。每次挂起只有几十毫秒，远低于幽灵窗口的 5 秒阈值，所以慢放可以比冻结持续久得多；而最坏单帧时长被限制在「挂起时长 + 约 2 毫秒」，画面是平滑的慢动作而不是卡顿。帧率一压低，引擎的 delta 钳制自动接管，时间膨胀就复现了。
 
 实测精度（`tests/SkyGuard.SelfTest`，对一个满载单核的目标进程测量 CPU 时间占比）：
 
@@ -131,8 +139,9 @@ baseline CPU               :   97.7% of one core
 kernel dead-man switch     : available (Win11 state-change object)
   [PASS] ProcessSuspender.Suspend/Resume        frozen 0.0%, resumed 100.2%
   [PASS] EffectEngine freeze + auto-release     during 0.0%, after 97.3%
-  [PASS] EffectEngine slow motion @ 25%         achieved 24.8% of baseline, released to 99.8%
-  [PASS] EffectEngine slow motion @ 50%         achieved 50.4% of baseline, released to 99.7%
+  [PASS] EffectEngine slow motion @ 3%          delivered 3.2% of baseline, released to 100.6%
+  [PASS] EffectEngine slow motion @ 5%          delivered 4.7% of baseline, released to 99.3%
+  [PASS] EffectEngine slow motion @ 8%          delivered 7.9% of baseline, released to 100.0%
   [PASS] suspension released on Dispose         frozen 0.0%, after dispose 98.8%
 ```
 
@@ -198,7 +207,7 @@ src/SkyGuard/
   Core/PrecisionTimer.cs         1 毫秒定时器精度 + 混合休眠/自旋
   Core/Guardian.cs               进程外安全绳
   Core/GameLocator.cs            进程发现与权限预检
-  Input/LowLevelKeyboardHook.cs  全局键盘钩子（含钩子被驱逐后的自愈）
+  Input/LowLevelInputHook.cs     全局键盘+鼠标钩子（含钩子被驱逐后的自愈）
   Input/HotkeyRouter.cs          按键 → 效果
   UI/                            界面
 tests/SkyGuard.SelfTest/         定量自检

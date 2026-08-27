@@ -15,7 +15,7 @@ public sealed record GameProcessInfo(int Pid, string Name, string? ExecutablePat
 ///
 /// Deliberately does NOT resolve the install directory from Steam's registry keys and library VDFs:
 /// the game ships through several distributions (Steam, the NetEase China build, repacks) and is
-/// commonly found outside any Steam library — one real install sits at <c>C:\FeverApps\sky\Sky.exe</c>.
+/// commonly found outside any Steam library entirely.
 /// Matching on the process name and confirming with a visible top-level window is both simpler and
 /// more portable than any path heuristic.
 /// </summary>
