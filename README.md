@@ -22,7 +22,7 @@ Windows 默认不会这么对待前台程序。SkyGuard 把这件事补上：一
 
 ## 下载
 
-到 [Releases](../../releases) 页面下载：
+到 [Releases](https://github.com/molang163/SkyGuard/releases) 页面下载：
 
 | 文件 | 大小 | 说明 |
 | --- | --- | --- |
@@ -181,7 +181,7 @@ kernel dead-man switch     : available (Win11 state-change object)
 ## 自己编译
 
 ```bash
-git clone https://github.com/<your-name>/SkyGuard.git
+git clone https://github.com/molang163/SkyGuard.git
 cd SkyGuard/src/SkyGuard
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
 ```

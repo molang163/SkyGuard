@@ -9,5 +9,3 @@ bin-test/
 *.received.*
 TestResults/
 
-# 内容策划，不随代码发布
-docs/
