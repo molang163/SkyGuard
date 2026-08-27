@@ -194,6 +194,10 @@ internal static class KeyNames
 {
     public static string Describe(int vk) => vk switch
     {
+        // Mouse buttons carry virtual-key codes too, so they live in the same table as keys.
+        0x04 => "鼠标中键",
+        0x05 => "鼠标侧键 1（后退）",
+        0x06 => "鼠标侧键 2（前进）",
         0x08 => "Backspace",
         0x09 => "Tab",
         0x0D => "Enter",

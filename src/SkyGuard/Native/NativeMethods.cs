@@ -132,6 +132,7 @@ internal static class NativeMethods
     // ---------------------------------------------------------------- user32: hooks & input
 
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
     public const int HC_ACTION = 0;
 
     public const int WM_KEYDOWN = 0x0100;
@@ -140,6 +141,27 @@ internal static class NativeMethods
     public const int WM_SYSKEYUP = 0x0105;
     public const int WM_HOTKEY = 0x0312;
     public const int WM_QUIT = 0x0012;
+
+    public const int WM_MBUTTONDOWN = 0x0207;
+    public const int WM_MBUTTONUP = 0x0208;
+    public const int WM_XBUTTONDOWN = 0x020B;
+    public const int WM_XBUTTONUP = 0x020C;
+
+    /// <summary>
+    /// Byte offset of MSLLHOOKSTRUCT.mouseData: it follows POINT pt, which is two LONGs.
+    /// Read directly rather than marshalling the struct — this runs inside the hook timeout.
+    /// </summary>
+    public const int MSLLHOOKSTRUCT_MouseDataOffset = 8;
+
+    /// <summary>Values found in the high word of MSLLHOOKSTRUCT.mouseData for an X button.</summary>
+    public const int XBUTTON1 = 0x0001;
+    public const int XBUTTON2 = 0x0002;
+
+    // Mouse buttons have virtual-key codes, so GetAsyncKeyState polls them exactly like keys and
+    // the hold-mode dead-man switch needs no special case.
+    public const int VK_MBUTTON = 0x04;
+    public const int VK_XBUTTON1 = 0x05;
+    public const int VK_XBUTTON2 = 0x06;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct KBDLLHOOKSTRUCT

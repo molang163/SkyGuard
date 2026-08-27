@@ -10,7 +10,7 @@ public sealed class MainForm : Form
     private const int PanicHotkeyId = 0xA17;
 
     private readonly AppConfig _config;
-    private readonly LowLevelKeyboardHook _hook;
+    private readonly LowLevelInputHook _hook;
     private readonly System.Windows.Forms.Timer _gamePoller;
     private readonly System.Windows.Forms.Timer _saveDebounce;
 
@@ -59,7 +59,7 @@ public sealed class MainForm : Form
 
         BuildUi();
 
-        _hook = new LowLevelKeyboardHook();
+        _hook = new LowLevelInputHook();
         _hook.KeyChanged += OnHookKey;
         _hook.Log += message => PostToUi(() => AppendLog(message));
 
@@ -276,6 +276,10 @@ public sealed class MainForm : Form
         body.Controls.Add(Theme.Row(Theme.MakeLabel("紧急恢复键"), _panicKeyButton));
         body.Controls.Add(_focusCheck);
         body.Controls.Add(_escCheck);
+        body.Controls.Add(Theme.MakeWrapLabel(
+            "快捷键支持鼠标中键和两个侧键：点上面的按钮后直接按下侧键即可。左右键不可绑定。" +
+            "紧急恢复键建议留给键盘——只有键盘组合才能额外注册一条独立于钩子的系统级热键。",
+            8f, Theme.TextMuted));
         return card;
     }
 
@@ -527,7 +531,7 @@ public sealed class MainForm : Form
         _captureTarget = target;
         _captureButton = button;
         _captureOriginalText = button.Text;
-        button.Text = "请按下新的按键…";
+        button.Text = "请按下按键或鼠标侧键…";
         button.ForeColor = Theme.Warn;
         if (_router != null) _router.CaptureMode = true;
     }
@@ -582,6 +586,16 @@ public sealed class MainForm : Form
         if (!IsHandleCreated) return;
         NativeMethods.UnregisterHotKey(Handle, PanicHotkeyId);
         if (!_config.PanicKey.IsBound) return;
+
+        // RegisterHotKey only accepts keyboard keys. A mouse binding still works through the
+        // low-level hook — it just does not get this second, independent route, so say so plainly
+        // rather than reporting a registration failure that is not one.
+        if (LowLevelInputHook.IsMouseButton(_config.PanicKey.VirtualKey))
+        {
+            AppendLog("紧急恢复键绑定为鼠标按键：仅通过鼠标钩子生效，少了一层冗余。" +
+                      "建议紧急恢复键用键盘组合，把鼠标侧键留给冻结/慢放。");
+            return;
+        }
 
         uint modifiers = NativeMethods.MOD_NOREPEAT;
         if (_config.PanicKey.Ctrl) modifiers |= NativeMethods.MOD_CONTROL;
