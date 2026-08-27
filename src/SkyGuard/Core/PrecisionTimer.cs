@@ -62,7 +62,18 @@ internal static class PrecisionTimer
     /// Blocks until <paramref name="deadlineSeconds"/> on <paramref name="sw"/>'s clock.
     /// Returns early if <paramref name="abort"/> is signalled.
     /// </summary>
-    public static void SleepUntil(Stopwatch sw, double deadlineSeconds, WaitHandle? abort = null)
+    /// <param name="yieldToOthers">
+    /// Pass true while the target process is meant to be running.
+    ///
+    /// The tail of every wait is spun rather than slept, because a millisecond-granular sleep
+    /// cannot land accurately. That is harmless while the target is suspended — there is nothing
+    /// to starve — but during the target's run window it is actively destructive: this thread runs
+    /// at TIME_CRITICAL, so on a machine whose cores are already busy with the game it wins the
+    /// contest against the very process it just resumed. Measured with the game running, run
+    /// windows at or below about 8% delivered <b>zero</b> CPU to the target, versus close to the
+    /// requested fraction on an idle machine. Yielding inside the spin hands the core back.
+    /// </param>
+    public static void SleepUntil(Stopwatch sw, double deadlineSeconds, WaitHandle? abort = null, bool yieldToOthers = false)
     {
         while (true)
         {
@@ -86,9 +97,19 @@ internal static class PrecisionTimer
                 }
             }
 
-            // Final approach: spin. Thread.SpinWait keeps us off the scheduler without pegging
-            // the core as hard as a bare empty loop would.
-            Thread.SpinWait(40);
+            if (yieldToOthers)
+            {
+                // Yield rather than burn. Thread.Yield only offers the core to threads ready on
+                // this same processor, so pair it with the caller dropping its priority for the
+                // duration of the window — neither alone is enough under real load.
+                if (!Thread.Yield()) Thread.SpinWait(20);
+            }
+            else
+            {
+                // Final approach: spin. Thread.SpinWait keeps us off the scheduler without pegging
+                // the core as hard as a bare empty loop would.
+                Thread.SpinWait(40);
+            }
         }
     }
 }

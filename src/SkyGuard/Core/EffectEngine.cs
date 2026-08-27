@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using SkyGuard.Native;
 
 namespace SkyGuard.Core;
@@ -36,7 +36,26 @@ public sealed class EffectEngine : IDisposable
     /// </summary>
     public const double AbsoluteMaxFreezeSeconds = 3.5;
 
-    public const double AbsoluteMaxSlowMotionSeconds = 30.0;
+    /// <summary>
+    /// Lowered from 30 s once the real operating band turned out to be around 5%: at that setting
+    /// the game runs at single-digit frame rates, and half a minute of that is not a usable state
+    /// to be in — it is a state to get out of. Hold mode makes this a backstop rather than a normal
+    /// path anyway.
+    /// </summary>
+    public const double AbsoluteMaxSlowMotionSeconds = 15.0;
+
+    /// <summary>
+    /// Lower bound on the slow-motion run fraction.
+    ///
+    /// Field testing found the collision-dodge effect only appears at or below about 5%, so the
+    /// usable range sits entirely at the bottom of the scale and needs headroom underneath it.
+    /// 1% of a 16 ms period is a 0.16 ms run window, which is still an order of magnitude above
+    /// the ~15 µs suspend/resume syscall pair but well under the timer's resolution — see the
+    /// self-test's --sweep mode for what is actually delivered down there.
+    /// </summary>
+    public const double MinRunFraction = 0.01;
+
+    public const double MaxRunFraction = 0.95;
 
     /// <summary>
     /// Minimum gap between the end of one effect and the start of the next. Without it, holding a
@@ -223,6 +242,10 @@ public sealed class EffectEngine : IDisposable
         }
         finally
         {
+            // The PWM loop drops this thread's priority for each run window; make sure an
+            // unexpected exit cannot leave it parked there.
+            NativeMethods.SetThreadPriority(NativeMethods.GetCurrentThread(), NativeMethods.THREAD_PRIORITY_TIME_CRITICAL);
+
             try { _suspender.ForceResume(); } catch { }
             if (ecoApplied)
             {
@@ -270,7 +293,7 @@ public sealed class EffectEngine : IDisposable
     private void RunSlowMotion(int holdVk, double start, double maxSeconds)
     {
         double period = Math.Clamp(_config.SlowMotionPeriodMs, 8.0, 50.0) / 1000.0;
-        double runFraction = Math.Clamp(_config.SlowMotionRunFraction, 0.05, 0.95);
+        double runFraction = Math.Clamp(_config.SlowMotionRunFraction, MinRunFraction, MaxRunFraction);
         double onSeconds = period * runFraction;
         double offSeconds = period - onSeconds;
         double deadline = start + maxSeconds;
@@ -291,17 +314,25 @@ public sealed class EffectEngine : IDisposable
                 return;
             }
 
-            // Run window.
+            // Run window. The wait yields instead of burning: at the fractions this tool actually
+            // operates at, the window is under a millisecond and falls entirely in the spin path,
+            // so a tight spin here competes with the process we just resumed.
+            //
+            // Priority is deliberately NOT lowered for the window. That was tried and it is worse:
+            // a demoted worker cannot get scheduled again in time to re-suspend, so the target
+            // overruns its window and delivery lands far *above* the requested fraction. The
+            // thread must stay high-priority to be punctual; it just must not spend the window
+            // spinning.
             _suspender.Resume();
             cursor += onSeconds;
-            PrecisionTimer.SleepUntil(_clock, cursor, _abortSignal);
+            PrecisionTimer.SleepUntil(_clock, cursor, _abortSignal, yieldToOthers: true);
             if (_abortSignal.WaitOne(0)) return;
 
             Beat();
 
             // Suspend window. Every individual suspension here is a few tens of milliseconds, two
             // orders of magnitude below the ghost-window threshold, so slow motion can safely run
-            // far longer than a hard freeze.
+            // far longer than a hard freeze. Nothing to starve here, so precision wins.
             _suspender.Suspend();
             cursor += offSeconds;
             PrecisionTimer.SleepUntil(_clock, cursor, _abortSignal);

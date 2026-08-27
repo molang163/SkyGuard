@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace SkyGuard.Core;
@@ -75,10 +75,22 @@ public sealed class AppConfig
     public double SlowMotionPeriodMs { get; set; } = 16.0;
 
     /// <summary>
-    /// Fraction of each period the game is allowed to run. Effective frame rate ≈ baseline × this.
-    /// Below ~0.2 the suspended window exceeds a WASAPI buffer and audio starts to crackle.
+    /// Fraction of each period the game is allowed to run.
+    ///
+    /// The dodge effect is a threshold, not a gradient. Field testing on the real game found 5%
+    /// and 8% avoid the collision while 10% does not, putting the edge just under 8% — and 8%
+    /// itself is marginal. That is consistent with the engine's per-frame delta clamp: throttle
+    /// hard enough that a frame takes longer than the clamp and game time falls behind wall-clock
+    /// time; stay under it and the game keeps up and nothing happens at all.
+    ///
+    /// The default therefore sits with real margin below the edge rather than in the middle of the
+    /// range. Margin matters because the crossing point is not a constant: it depends on how much
+    /// CPU a frame costs, which varies with the machine and with how busy the scene is. A faster
+    /// machine, or an emptier area, needs a smaller fraction to cross the same clamp.
+    ///
+    /// (The previous 0.25 default was verified to have no effect whatsoever.)
     /// </summary>
-    public double SlowMotionRunFraction { get; set; } = 0.25;
+    public double SlowMotionRunFraction { get; set; } = 0.05;
 
     /// <summary>Windows "Efficiency mode" as a free, hitch-free base slowdown under the PWM loop.</summary>
     public bool UseEcoQoS { get; set; } = true;
@@ -172,7 +184,7 @@ public sealed class AppConfig
         FreezeMaxSeconds = Math.Clamp(FreezeMaxSeconds, 0.2, EffectEngine.AbsoluteMaxFreezeSeconds);
         SlowMotionMaxSeconds = Math.Clamp(SlowMotionMaxSeconds, 0.5, EffectEngine.AbsoluteMaxSlowMotionSeconds);
         SlowMotionPeriodMs = Math.Clamp(SlowMotionPeriodMs, 8.0, 50.0);
-        SlowMotionRunFraction = Math.Clamp(SlowMotionRunFraction, 0.05, 0.95);
+        SlowMotionRunFraction = Math.Clamp(SlowMotionRunFraction, EffectEngine.MinRunFraction, EffectEngine.MaxRunFraction);
 
         FreezeKey ??= new HotkeyBinding(0x77);
         SlowMotionKey ??= new HotkeyBinding(0x76);

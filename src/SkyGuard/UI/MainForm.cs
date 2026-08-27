@@ -33,6 +33,7 @@ public sealed class MainForm : Form
     private NumericUpDown _slowSeconds = null!;
     private TrackBar _speedSlider = null!;
     private Label _speedLabel = null!;
+    private Label _windowLabel = null!;
     private NumericUpDown _periodMs = null!;
     private CheckBox _ecoCheck = null!;
     private CheckBox _focusCheck = null!;
@@ -214,21 +215,31 @@ public sealed class MainForm : Form
         _slowHold = Theme.MakeCheck("按住生效（松手立即恢复，更安全）", _config.SlowMotionHoldMode);
         _slowHold.CheckedChanged += (_, _) => { _config.SlowMotionHoldMode = _slowHold.Checked; Save(); };
 
+        // Ticks are half percentage points, hence the /200 conversions: the whole usable band on
+        // the real game is roughly 1%–8%, and whole-percent steps would give it only eight
+        // positions. The range stops at 20% rather than 95% because everything above the threshold
+        // is a false work zone — the frame rate drops, so the player pays in choppiness, audio and
+        // input lag, while the slow-motion effect is exactly zero. 20% leaves headroom for slower
+        // machines, where a frame costs more CPU and the clamp is crossed at a higher fraction.
+        //
+        // Value is clamped rather than assigned raw: config.json is user-editable, and TrackBar's
+        // setter throws if the value falls outside the range, which would crash during construction.
         _speedSlider = new TrackBar
         {
-            Minimum = 5,
-            Maximum = 95,
-            TickFrequency = 10,
+            Minimum = (int)Math.Round(EffectEngine.MinRunFraction * 200),
+            Maximum = 40,
+            TickFrequency = 2,
             SmallChange = 1,
-            LargeChange = 5,
-            Value = (int)Math.Round(_config.SlowMotionRunFraction * 100),
-            Width = 300,
+            LargeChange = 2,
+            Width = 340,
             BackColor = Theme.Surface,
         };
+        _speedSlider.Value = Math.Clamp(
+            (int)Math.Round(_config.SlowMotionRunFraction * 200), _speedSlider.Minimum, _speedSlider.Maximum);
         _speedLabel = Theme.MakeLabel("", 9f, FontStyle.Bold, Theme.Accent);
         _speedSlider.ValueChanged += (_, _) =>
         {
-            _config.SlowMotionRunFraction = _speedSlider.Value / 100.0;
+            _config.SlowMotionRunFraction = _speedSlider.Value / 200.0;
             UpdateSpeedLabel();
             Save();
         };
@@ -238,9 +249,9 @@ public sealed class MainForm : Form
         _slowSeconds.ValueChanged += (_, _) => { _config.SlowMotionMaxSeconds = (double)_slowSeconds.Value; Save(); };
 
         _periodMs = MakeNumeric(8m, 50m, 1m, (decimal)_config.SlowMotionPeriodMs, decimals: 0);
-        _periodMs.ValueChanged += (_, _) => { _config.SlowMotionPeriodMs = (double)_periodMs.Value; Save(); };
+        _periodMs.ValueChanged += (_, _) => { _config.SlowMotionPeriodMs = (double)_periodMs.Value; UpdateWindowLabel(); Save(); };
 
-        _ecoCheck = Theme.MakeCheck("叠加 Windows 效率模式（额外减速，无卡顿风险）", _config.UseEcoQoS);
+        _ecoCheck = Theme.MakeCheck("叠加 Windows 效率模式（会抬高临界点，关掉后原本有效的档位可能失效）", _config.UseEcoQoS);
         _ecoCheck.CheckedChanged += (_, _) => { _config.UseEcoQoS = _ecoCheck.Checked; Save(); };
 
         body.Controls.Add(Theme.Row(Theme.MakeLabel("快捷键"), _slowKeyButton));
@@ -249,9 +260,20 @@ public sealed class MainForm : Form
         body.Controls.Add(Theme.Row(
             Theme.MakeLabel("最长时间"), _slowSeconds, Theme.MakeLabel("秒", 9f, FontStyle.Regular, Theme.TextMuted),
             Theme.MakeLabel("   周期"), _periodMs, Theme.MakeLabel("毫秒", 9f, FontStyle.Regular, Theme.TextMuted)));
+        _windowLabel = Theme.MakeWrapLabel("", 8f, Theme.TextMuted);
+        body.Controls.Add(_windowLabel);
         body.Controls.Add(_ecoCheck);
         body.Controls.Add(Theme.MakeWrapLabel(
-            "速度低于约 20% 时，单次挂起会超过一个音频缓冲区的长度，声音开始出现爆音。",
+            "这是一个阈值效果，不是「越调越慢」。高于临界点时，游戏虽然掉帧，但游戏内时间一点没慢，" +
+            "效果精确等于零——你付出了顿挫、爆音和输入延迟，什么也没换到。低于临界点之后才开始真的减速，" +
+            "而且越往下减速越强（大致是 临界点 ÷ 当前值 倍）。",
+            8f, Theme.TextMuted));
+        body.Controls.Add(Theme.MakeWrapLabel(
+            "临界点随机器性能和场景繁忙程度变化：机器越快、场景越空，需要的数值越低，别人的数值不能照搬。" +
+            "如果当前档位没效果，往左调再试。声音出现爆音是正常的。",
+            8f, Theme.TextMuted));
+        body.Controls.Add(Theme.MakeWrapLabel(
+            "「周期」只影响每次让游戏跑多久、停多久，不改变减速强度——想更慢请调左边的速度，不要加大周期。",
             8f, Theme.TextMuted));
         body.Controls.Add(Theme.MakeWrapLabel(
             "建议短按即用。慢放期间你的客户端和服务器的时间在持续错开，拖得越久这个偏差越明显——" +
@@ -339,10 +361,68 @@ public sealed class MainForm : Form
             Font = Theme.UiFont(9f),
         };
 
+    /// <summary>
+    /// Shows which side of the threshold the current setting is on.
+    ///
+    /// The effect is binary — either the frame time crosses the engine's delta clamp or it does
+    /// not — so a bare percentage tells the user nothing about whether their setting will work.
+    /// The bands come from measurements on the real game: 5% and 8% dodge, 10% does not.
+    /// </summary>
+    /// <summary>
+    /// Shows which side of the threshold the current setting is on.
+    ///
+    /// The effect is binary — either a frame's wall-clock time crosses the engine's delta clamp or
+    /// it does not — so a bare percentage tells the user nothing about whether their setting will
+    /// work. Worse, settings above the threshold still drop the frame rate, so they look like they
+    /// are doing something while delivering nothing. The bands come from measurements on the real
+    /// game: 5% dodges, 8% is marginal, 10% does not.
+    /// </summary>
     private void UpdateSpeedLabel()
     {
-        int percent = _speedSlider.Value;
-        _speedLabel.Text = $"约 {percent}% 速度";
+        double percent = _speedSlider.Value / 2.0;
+        if (percent <= 6.0)
+        {
+            _speedLabel.Text = $"{percent:0.#}%　有效区";
+            _speedLabel.ForeColor = Theme.Good;
+        }
+        else if (percent <= 8.0)
+        {
+            _speedLabel.Text = $"{percent:0.#}%　临界，时灵时不灵";
+            _speedLabel.ForeColor = Theme.Warn;
+        }
+        else
+        {
+            _speedLabel.Text = $"{percent:0.#}%　无效，只掉帧";
+            _speedLabel.ForeColor = Theme.Danger;
+        }
+        UpdateWindowLabel();
+    }
+
+    /// <summary>
+    /// Shows the absolute length of each run window, which is the quantity that actually decides
+    /// whether the throttle behaves as labelled.
+    ///
+    /// Measured against a loaded machine: a window under about 2 ms frequently delivers no CPU at
+    /// all, because the resumed process cannot be dispatched onto a core before the window closes.
+    /// The requested percentage is then a fiction — the effect degrades toward a continuous freeze.
+    /// The user cannot infer this from "5%" and "16 ms" on their own, so it is spelled out.
+    /// </summary>
+    private void UpdateWindowLabel()
+    {
+        if (_windowLabel == null) return;
+        double fraction = _speedSlider.Value / 200.0;
+        double windowMs = (double)_periodMs.Value * fraction;
+
+        _windowLabel.Text = $"运行窗口 {windowMs:0.00} 毫秒";
+        if (windowMs >= 2.0)
+        {
+            _windowLabel.ForeColor = Theme.TextMuted;
+        }
+        else
+        {
+            _windowLabel.Text += "（偏短，实际减速会强于设定值，接近连续冻结）";
+            _windowLabel.ForeColor = Theme.Warn;
+        }
     }
 
     // ------------------------------------------------------------------ game attach / detach

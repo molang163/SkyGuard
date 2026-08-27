@@ -57,6 +57,9 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetThreadPriority(IntPtr thread, int priority);
 
+    public const int THREAD_PRIORITY_LOWEST = -2;
+    public const int THREAD_PRIORITY_BELOW_NORMAL = -1;
+    public const int THREAD_PRIORITY_NORMAL = 0;
     public const int THREAD_PRIORITY_ABOVE_NORMAL = 1;
     public const int THREAD_PRIORITY_HIGHEST = 2;
     public const int THREAD_PRIORITY_TIME_CRITICAL = 15;
