@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Self-test
+        # Runs against a child process it spawns itself, so it needs neither the game nor elevation.
+        run: dotnet run --project tests/SkyGuard.SelfTest -c Release
+
+      - name: Publish (self-contained, no runtime needed)
+        run: >
+          dotnet publish src/SkyGuard/SkyGuard.csproj
+          -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -o publish/selfcontained
+
+      - name: Publish (framework-dependent, small)
+        run: >
+          dotnet publish src/SkyGuard/SkyGuard.csproj
+          -c Release -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=true
+          -o publish/lite
+
+      - name: Stage artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item publish/selfcontained/SkyGuard.exe dist/SkyGuard.exe
+          Copy-Item publish/lite/SkyGuard.exe          dist/SkyGuard-lite.exe
+          Get-ChildItem dist | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyGuard
+          path: dist/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
+          generate_release_notes: true
+          body: |
+            ## 下载哪个
+
+            | 文件 | 大小 | 说明 |
+            | --- | --- | --- |
+            | `SkyGuard.exe` | ~47 MB | **推荐**。双击即用，不需要装运行时。 |
+            | `SkyGuard-lite.exe` | ~270 KB | 需要先装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。 |
+
+            **需要以管理员身份运行**（游戏常以管理员权限运行，否则拿不到挂起权限，且热键会被 UIPI 屏蔽）。
+
+            exe 未做代码签名，SmartScreen 和杀毒软件可能拦截 —— 程序会对其他进程调用 `OpenProcess`/`NtSuspendProcess` 并安装全局键盘钩子，这在杀软眼里是敏感行为。源码公开，可自行编译。
+
+            ⚠️ 《光·遇》用户协议禁止第三方程序改变游戏体验，使用有封号风险（很低但不为零）。详见 README。

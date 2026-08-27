@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="0.1.0.0" name="SkyGuard.app" />
+
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <!-- Required, not optional:
+             1. Sky.exe frequently runs elevated (players apply "Run as administrator" as a
+                crash workaround, and some distributions launch it elevated by default).
+                A medium-integrity process gets ERROR_ACCESS_DENIED from
+                OpenProcess(PROCESS_SUSPEND_RESUME) against a high-integrity target.
+             2. UIPI silences a WH_KEYBOARD_LL hook owned by a lower-integrity process while a
+                higher-integrity window has focus, so hotkeys would silently stop working
+                exactly while the player is in the game. -->
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 / 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+      <!-- Windows 8.1 -->
+      <supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}" />
+    </application>
+  </compatibility>
+
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <!-- DPI awareness is set through <ApplicationHighDpiMode> in the csproj; WinForms warns
+           (WFO0003) if it is declared here as well. -->
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>

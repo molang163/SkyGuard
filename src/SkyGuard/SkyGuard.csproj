@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+
+    <AssemblyName>SkyGuard</AssemblyName>
+    <RootNamespace>SkyGuard</RootNamespace>
+    <Product>SkyGuard</Product>
+    <AssemblyTitle>SkyGuard</AssemblyTitle>
+    <Description>Freeze / slow-motion helper for Sky: Children of the Light</Description>
+    <Version>0.1.0</Version>
+
+    <!-- The game runs elevated on many machines; without this we cannot obtain
+         PROCESS_SUSPEND_RESUME and the low-level keyboard hook is silenced by UIPI. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- Chinese UI strings must survive trimming. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <!-- Publish profiles are selected on the command line; see .github/workflows/release.yml.
+       Note: WinForms does not support trimming (NETSDK1175), so the self-contained artifact is
+       necessarily whole-runtime sized. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <!-- Single-file compression is only legal for self-contained publishes (NETSDK1176). -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true' AND '$(SelfContained)' == 'true'">
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+</Project>

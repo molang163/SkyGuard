@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+bin-test/
+*.user
+*.suo
+.vs/
+.idea/
+*.received.*
+TestResults/

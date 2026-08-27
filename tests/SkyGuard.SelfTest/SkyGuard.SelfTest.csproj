@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>SkyGuard.SelfTest</AssemblyName>
+    <RootNamespace>SkyGuard.SelfTest</RootNamespace>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- The app under test declares requireAdministrator; the harness must not, or every run
+         would need an elevation prompt. It only ever targets a child process it spawned itself. -->
+    <ApplicationManifest>selftest.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SkyGuard\SkyGuard.csproj" />
+  </ItemGroup>
+
+</Project>
