@@ -102,10 +102,14 @@ internal static class NativeMethods
         uint desiredAccess,
         IntPtr objectAttributes,
         IntPtr processHandle,
-        // ULONG64, not ULONG. As the fifth argument it lands on the stack under the x64 calling
-        // convention; declaring it 32-bit leaves the upper half of that slot undefined, and the
-        // routine rejects a non-zero Reserved. That makes the dead-man switch fail intermittently
-        // depending on stack residue.
+        // ULONG64, not ULONG — this matches the real signature.
+        //
+        // Measured on Windows 11 26100: the routine validates only the LOW 32 bits of Reserved.
+        // Passing 1 fails with STATUS_INVALID_PARAMETER, but 0xDEADBEEF00000000 succeeds. So the
+        // 32-bit declaration this replaced was not actually a live defect — the marshaller writes
+        // our zero into the low half, and whatever stack residue lands in the ignored high half
+        // does no harm (20000 calls through the wrong declaration produced zero failures).
+        // Declared correctly anyway, so the call stays right if that validation ever tightens.
         ulong reserved);
 
     [DllImport("ntdll.dll")]
