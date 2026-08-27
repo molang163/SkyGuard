@@ -6,10 +6,10 @@
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
         <!-- Required, not optional:
-             1. Sky.exe frequently runs elevated (players apply "Run as administrator" as a
-                crash workaround, and some distributions launch it elevated by default).
-                A medium-integrity process gets ERROR_ACCESS_DENIED from
-                OpenProcess(PROCESS_SUSPEND_RESUME) against a high-integrity target.
+             1. Sky.exe runs elevated: its launcher requires administrator rights, so the game
+                is started at high integrity as a matter of course, not as a user opt-in.
+                Windows does not let a medium-integrity process act on a high-integrity one, so
+                OpenProcess(PROCESS_SUSPEND_RESUME) returns ERROR_ACCESS_DENIED without this.
              2. UIPI silences a WH_KEYBOARD_LL hook owned by a lower-integrity process while a
                 higher-integrity window has focus, so hotkeys would silently stop working
                 exactly while the player is in the game. -->
